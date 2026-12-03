@@ -5,9 +5,9 @@
 #   --platform=amd64,arm64,arm,s390x,ppc64le,riscv64 \
 #   -f Dockerfile.artifact .
 
-ARG LIBSLIRP_COMMIT=v4.9.7
+ARG LIBSLIRP_COMMIT=v4.9.8
 # TODO: update from jammy (22.04) to noble (24.04)
-ARG UBUNTU_VERSION=jammy-20261020
+ARG UBUNTU_VERSION=jammy-20261114.1
 ARG XX_VERSION=1.10.0@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6
 ARG REPRO_SOURCES_LIST_VERSION=v0.1.4
 
