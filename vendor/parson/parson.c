@@ -1,8 +1,8 @@
 /*
  SPDX-License-Identifier: MIT
 
- Parson 1.5.2 (https://github.com/kgabis/parson)
- Copyright (c) 2012 - 2023 Krzysztof Gabis
+ Parson 1.5.4 (https://github.com/kgabis/parson)
+ Copyright (c) 2012 - 2026 Krzysztof Gabis
 
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal
@@ -32,7 +32,7 @@
 
 #define PARSON_IMPL_VERSION_MAJOR 1
 #define PARSON_IMPL_VERSION_MINOR 5
-#define PARSON_IMPL_VERSION_PATCH 2
+#define PARSON_IMPL_VERSION_PATCH 4
 
 #if (PARSON_VERSION_MAJOR != PARSON_IMPL_VERSION_MAJOR)\
 || (PARSON_VERSION_MINOR != PARSON_IMPL_VERSION_MINOR)\
@@ -40,6 +40,7 @@
 #error "parson version mismatch between parson.c and parson.h"
 #endif
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,10 +153,12 @@ static char * read_file(const char *filename);
 static void   remove_comments(char *string, const char *start_token, const char *end_token);
 static char * parson_strndup(const char *string, size_t n);
 static char * parson_strdup(const char *string);
-static int    hex_char_to_int(char c);
-static JSON_Status parse_utf16_hex(const char *string, unsigned int *result);
-static int         num_bytes_in_utf8_sequence(unsigned char c);
-static JSON_Status   verify_utf8_sequence(const unsigned char *string, int *len);
+static int    parson_sprintf(char * s, const char * format, ...);
+
+static int           hex_char_to_int(char c);
+static JSON_Status   parse_utf16_hex(const char *string, unsigned int *result);
+static int           num_bytes_in_utf8_sequence(unsigned char c);
+static JSON_Status   verify_utf8_sequence(const unsigned char *string, size_t string_len, int *out_seq_len);
 static parson_bool_t is_valid_utf8(const char *string, size_t string_len);
 static parson_bool_t is_decimal(const char *string, size_t length);
 static unsigned long hash_string(const char *string, size_t n);
@@ -283,6 +286,25 @@ static char * parson_strdup(const char *string) {
     return parson_strndup(string, strlen(string));
 }
 
+static int parson_sprintf(char * s, const char * format, ...) {
+    int result;
+    va_list args;
+    va_start(args, format);
+    
+    #if defined(__APPLE__) && defined(__clang__)
+        #pragma clang diagnostic push
+        #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    #endif
+        result = vsprintf(s, format, args);
+    #if defined(__APPLE__) && defined(__clang__)
+        #pragma clang diagnostic pop
+    #endif
+
+    va_end(args);
+    return result;
+
+}
+
 static int hex_char_to_int(char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';
@@ -325,20 +347,26 @@ static int num_bytes_in_utf8_sequence(unsigned char c) {
     return 0; /* won't happen */
 }
 
-static JSON_Status verify_utf8_sequence(const unsigned char *string, int *len) {
+static JSON_Status verify_utf8_sequence(const unsigned char *string, size_t string_len, int *out_seq_len) {
     unsigned int cp = 0;
-    *len = num_bytes_in_utf8_sequence(string[0]);
+    int seq_len = -1;
 
-    if (*len == 1) {
+    *out_seq_len = -1;
+
+    seq_len = num_bytes_in_utf8_sequence(string[0]);
+
+    if ((size_t)seq_len > string_len) {
+        return JSONFailure;
+    } else if (seq_len == 1) {
         cp = string[0];
-    } else if (*len == 2 && IS_CONT(string[1])) {
+    } else if (seq_len == 2 && IS_CONT(string[1])) {
         cp = string[0] & 0x1F;
         cp = (cp << 6) | (string[1] & 0x3F);
-    } else if (*len == 3 && IS_CONT(string[1]) && IS_CONT(string[2])) {
+    } else if (seq_len == 3 && IS_CONT(string[1]) && IS_CONT(string[2])) {
         cp = ((unsigned char)string[0]) & 0xF;
         cp = (cp << 6) | (string[1] & 0x3F);
         cp = (cp << 6) | (string[2] & 0x3F);
-    } else if (*len == 4 && IS_CONT(string[1]) && IS_CONT(string[2]) && IS_CONT(string[3])) {
+    } else if (seq_len == 4 && IS_CONT(string[1]) && IS_CONT(string[2]) && IS_CONT(string[3])) {
         cp = string[0] & 0x7;
         cp = (cp << 6) | (string[1] & 0x3F);
         cp = (cp << 6) | (string[2] & 0x3F);
@@ -348,9 +376,9 @@ static JSON_Status verify_utf8_sequence(const unsigned char *string, int *len) {
     }
 
     /* overlong encodings */
-    if ((cp < 0x80    && *len > 1) ||
-        (cp < 0x800   && *len > 2) ||
-        (cp < 0x10000 && *len > 3)) {
+    if ((cp < 0x80    && seq_len > 1) ||
+        (cp < 0x800   && seq_len > 2) ||
+        (cp < 0x10000 && seq_len > 3)) {
         return JSONFailure;
     }
 
@@ -364,17 +392,19 @@ static JSON_Status verify_utf8_sequence(const unsigned char *string, int *len) {
         return JSONFailure;
     }
 
+    *out_seq_len = seq_len;
+
     return JSONSuccess;
 }
 
-static int is_valid_utf8(const char *string, size_t string_len) {
-    int len = 0;
+static parson_bool_t is_valid_utf8(const char *string, size_t string_len) {
+    int seq_len = 0;
     const char *string_end =  string + string_len;
     while (string < string_end) {
-        if (verify_utf8_sequence((const unsigned char*)string, &len) != JSONSuccess) {
+        if (verify_utf8_sequence((const unsigned char*)string, (size_t)(string_end - string), &seq_len) != JSONSuccess) {
             return PARSON_FALSE;
         }
-        string += len;
+        string += seq_len;
     }
     return PARSON_TRUE;
 }
@@ -1243,10 +1273,9 @@ static int json_serialize_to_buffer_r(const JSON_Value *value, char *buf, int le
             }
             if (parson_number_serialization_function) {
                 written = parson_number_serialization_function(num, num_buf);
-            } else if (parson_float_format) {
-                written = sprintf(num_buf, parson_float_format, num);
             } else {
-                written = sprintf(num_buf, PARSON_DEFAULT_FLOAT_FORMAT, num);
+                const char *float_format = parson_float_format ? parson_float_format : PARSON_DEFAULT_FLOAT_FORMAT;
+                written = parson_sprintf(num_buf, float_format, num);
             }
             if (written < 0) {
                 return -1;
