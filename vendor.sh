@@ -1,8 +1,8 @@
 #!/bin/bash
 set -eux -o pipefail
 
-# v1.5.2 (May 21, 2023)
-PARSON_COMMIT=60c37844d7a1c97547812cac3423d458c73e60f9
+# v1.5.4 (Sep 15, 2026)
+PARSON_COMMIT=ec53fb6528b45811df9db0db22cab96a94a96a11
 PARSON_REPO=https://github.com/kgabis/parson.git
 
 # prepare

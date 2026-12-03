@@ -1,7 +1,7 @@
 # DO NOT EDIT MANUALLY
 
 Vendored components:
-* parson: https://github.com/kgabis/parson.git (`60c37844d7a1c97547812cac3423d458c73e60f9`)
+* parson: https://github.com/kgabis/parson.git (`ec53fb6528b45811df9db0db22cab96a94a96a11`)
 
 Please do not edit the contents under this directory manually.
 
