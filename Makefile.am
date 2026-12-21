@@ -4,8 +4,11 @@ AM_CFLAGS = @GLIB_CFLAGS@ @SLIRP_CFLAGS@ @LIBCAP_CFLAGS@ @LIBSECCOMP_CFLAGS@
 
 noinst_LIBRARIES = libparson.a
 
-AM_TESTS_ENVIRONMENT = PATH="$(abs_top_builddir):$(PATH)"
-TESTS = tests/test-slirp4netns-api-socket.sh \
+AM_TESTS_ENVIRONMENT = PATH="$(abs_top_builddir):$(PATH)" SANDBOX_TEST_SCRIPT="$(abs_top_srcdir)/tests/test-slirp4netns-sandbox-no-unmount.sh"
+check_PROGRAMS = tests/test-sandbox-path tests/test-sandbox-fallback
+tests_test_sandbox_path_LDADD = @GLIB_LIBS@ @LIBCAP_LIBS@
+TESTS = $(check_PROGRAMS) \
+				tests/test-slirp4netns-api-socket.sh \
 				tests/test-slirp4netns-cidr.sh \
 				tests/test-slirp4netns-configure.sh \
 				tests/test-slirp4netns-dhcp.sh \
@@ -23,7 +26,7 @@ TESTS = tests/test-slirp4netns-api-socket.sh \
 EXTRA_DIST = \
 	slirp4netns.1.md \
 	slirp4netns.1 \
-	$(TESTS) \
+	$(filter %.sh,$(TESTS)) \
 	tests/common.sh \
 	slirp4netns.h \
 	api.h \
