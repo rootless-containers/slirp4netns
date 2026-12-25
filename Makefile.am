@@ -18,7 +18,8 @@ TESTS = tests/test-slirp4netns-api-socket.sh \
 				tests/test-slirp4netns-ready-fd.sh \
 				tests/test-slirp4netns-sandbox.sh \
 				tests/test-slirp4netns-sandbox-no-unmount.sh \
-				tests/test-slirp4netns-seccomp.sh
+				tests/test-slirp4netns-seccomp.sh \
+				tests/test-slirp4netns-tap-removed.sh
 
 EXTRA_DIST = \
 	slirp4netns.1.md \

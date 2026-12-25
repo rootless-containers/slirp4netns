@@ -421,8 +421,13 @@ int do_slirp(int tapfd, int readyfd, int exitfd, const char *api_socket,
         if (pollfds_data[0].revents) {
             ssize_t rc = read(tapfd, buf, ETH_BUF_SIZE);
             if (rc < 0) {
+                if (errno == EINTR || errno == EAGAIN) {
+                    goto after_slirp_input;
+                }
+                /* e.g. EBADFD, when the tap device was removed. poll(2) reports
+                 * POLLERR from then on, so going on would be a busy loop. */
                 perror("do_slirp: read");
-                goto after_slirp_input;
+                goto err;
             }
             slirp_input(slirp, buf, (int)rc);
         after_slirp_input:
